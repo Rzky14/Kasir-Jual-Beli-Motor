@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="description" content="Sistem Point of Sale (POS) Profesional untuk Dealer Motor" />
+  <title>Motor POS Pro - Sistem Kasir Profesional</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header>
+    <div class="container app-header">
+      <div class="brand">
+        <div class="logo">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+            <path d="M16 4L4 10v12l12 6 12-6V10L16 4z" fill="white" opacity="0.9"/>
+            <path d="M16 12v16M16 12L8 8M16 12l8-4" stroke="#0b5ed7" stroke-width="2"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Motor POS Pro</h1>
+          <div class="tagline">Sistem Point of Sale Profesional</div>
+        </div>
+      </div>
+      <nav class="nav-menu">
+        <button id="dashboardBtn" class="nav-btn active">📊 Dashboard</button>
+        <button id="transactionBtn" class="nav-btn">🛒 Transaksi</button>
+        <button id="reportBtn" class="nav-btn">📈 Laporan</button>
+      </nav>
+      <div class="header-actions">
+        <button id="helpBtn" class="btn-icon" title="Bantuan">❓</button>
+        <button id="settingsBtn" class="btn-icon" title="Pengaturan">⚙️</button>
+        <div class="user-badge">👤 Admin</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Dashboard Stats -->
+    <section class="stats-grid" id="statsSection">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#e3f2fd">💰</div>
+        <div class="stat-content">
+          <div class="stat-label">Total Penjualan Hari Ini</div>
+          <div class="stat-value" id="statSalesToday">Rp 0</div>
+          <div class="stat-change positive">↗ <span id="statSalesChange">0%</span> dari kemarin</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#f3e5f5">📦</div>
+        <div class="stat-content">
+          <div class="stat-label">Total Transaksi</div>
+          <div class="stat-value" id="statTransactions">0</div>
+          <div class="stat-change"><span id="statTransTime">-</span></div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#e8f5e9">🏍️</div>
+        <div class="stat-content">
+          <div class="stat-label">Motor Terjual</div>
+          <div class="stat-value" id="statMotorsSold">0</div>
+          <div class="stat-change"><span id="statTopSeller">-</span></div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#fff3e0">📊</div>
+        <div class="stat-content">
+          <div class="stat-label">Rata-rata Transaksi</div>
+          <div class="stat-value" id="statAvgTransaction">Rp 0</div>
+          <div class="stat-change"><span id="statStockAlert">Stok aman</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content -->
+    <div class="grid" id="mainContent">
+      <section class="card" aria-labelledby="motor-list-title">
+        <div class="section-header">
+          <div>
+            <h2 id="motor-list-title" style="margin:0 0 8px">Daftar Motor</h2>
+            <div class="muted small">Pilih motor untuk transaksi</div>
+          </div>
+          <div class="badge" id="total-stok">Total Stok: 0</div>
+        </div>
+
+        <div class="toolbar" style="margin-top:12px">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input id="searchInput" type="text" placeholder="Cari kode, nama, atau harga motor..." />
+          </div>
+          <select id="sortSelect" class="sort-select">
+            <option value="nama-asc">Nama A-Z</option>
+            <option value="nama-desc">Nama Z-A</option>
+            <option value="harga-asc">Harga Terendah</option>
+            <option value="harga-desc">Harga Tertinggi</option>
+            <option value="stok-asc">Stok Terendah</option>
+            <option value="stok-desc">Stok Tertinggi</option>
+          </select>
+          <select id="filterStock" class="filter-select">
+            <option value="all">Semua Stok</option>
+            <option value="available">Tersedia</option>
+            <option value="low">Stok Rendah</option>
+            <option value="empty">Habis</option>
+          </select>
+        </div>
+
+        <div id="motorList" style="display:grid;gap:10px;max-height:520px;overflow:auto;padding-right:6px"></div>
+      </section>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">Input Transaksi</h3>
+
+          <label for="selectMotor">Pilih Motor</label>
+          <select id="selectMotor"><option value="">-- Pilih Motor --</option></select>
+
+          <div class="row qty-row">
+            <div class="col">
+              <label for="qtyInput">Jumlah Beli</label>
+              <input id="qtyInput" type="number" min="1" value="1" />
+            </div>
+            <div class="col">
+              <label for="discountInput">Diskon (%)</label>
+              <input id="discountInput" type="number" min="0" max="100" value="0" />
+            </div>
+            <div class="add-btn-wrapper">
+              <button id="addBtn" class="btn-primary">+ Keranjang</button>
+            </div>
+          </div>
+          
+          <div style="margin-top:8px">
+            <label for="noteInput">Catatan (Opsional)</label>
+            <input id="noteInput" type="text" placeholder="Contoh: COD, Kredit, Customer VIP..." />
+          </div>
+
+          <hr style="margin:12px 0;border:none;border-top:1px solid #f0f6fa" />
+
+          <h3 style="margin:0 0 8px">Keranjang Belanja</h3>
+          <div style="overflow:auto;max-height:240px">
+            <table id="cartTable" aria-label="Keranjang">
+              <thead>
+                <tr><th>Kode</th><th>Nama</th><th>Harga</th><th>Jumlah</th><th>Subtotal</th><th></th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="footer-actions">
+            <div class="price-breakdown">
+              <div class="price-row">
+                <span>Subtotal:</span>
+                <span id="subtotalAmount">Rp 0</span>
+              </div>
+              <div class="price-row discount-row" id="discountRow" style="display:none">
+                <span>Diskon:</span>
+                <span id="discountAmount">- Rp 0</span>
+              </div>
+              <div class="price-row total-row">
+                <span>Total Bayar:</span>
+                <span id="totalAmount">Rp 0</span>
+              </div>
+            </div>
+          </div>
+
+          <hr style="margin:12px 0;border:none;border-top:1px solid #f0f6fa" />
+
+          <label for="paymentMethod">Metode Pembayaran</label>
+          <select id="paymentMethod">
+            <option value="cash">💵 Tunai (Cash)</option>
+            <option value="card">💳 Kartu Debit/Kredit</option>
+            <option value="transfer">🏦 Transfer Bank</option>
+            <option value="qris">📱 QRIS</option>
+            <option value="credit">📝 Kredit/Cicilan</option>
+          </select>
+          
+          <div id="cashPaymentSection">
+            <label for="paidInput" style="margin-top:8px">Uang Tunai Diterima</label>
+            <input id="paidInput" type="number" min="0" value="0" />
+            <div class="quick-cash" id="quickCash"></div>
+          </div>
+          
+          <div id="nonCashSection" style="display:none">
+            <label for="refNumber" style="margin-top:8px">Nomor Referensi/Transaksi</label>
+            <input id="refNumber" type="text" placeholder="Masukkan nomor referensi..." />
+          </div>
+          <div class="action-buttons">
+            <button id="payBtn" class="primary">Proses Pembayaran</button>
+            <button id="clearBtn" class="secondary">Kosongkan</button>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="change-display" id="changeDisplay" style="display:none">
+              <span>Kembalian:</span>
+              <strong id="changeAmt">Rp 0</strong>
+            </div>
+          </div>
+          
+          <hr style="margin:12px 0;border:none;border-top:1px solid #f0f6fa" />
+          
+          <details class="customer-details">
+            <summary>👤 Data Customer (Opsional)</summary>
+            <div style="margin-top:8px">
+              <label for="customerName">Nama Customer</label>
+              <input id="customerName" type="text" placeholder="Nama lengkap..." />
+              <label for="customerPhone" style="margin-top:8px">No. Telepon</label>
+              <input id="customerPhone" type="tel" placeholder="08xx xxxx xxxx" />
+              <label for="customerAddress" style="margin-top:8px">Alamat</label>
+              <input id="customerAddress" type="text" placeholder="Alamat lengkap..." />
+            </div>
+          </details>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Report Section -->
+    <section class="report-section" id="reportSection" style="display:none">
+      <div class="card">
+        <div class="card-header">
+          <h2>📈 Laporan Penjualan</h2>
+          <div class="date-filter">
+            <input type="date" id="reportStartDate" />
+            <span>s/d</span>
+            <input type="date" id="reportEndDate" />
+            <button id="filterReportBtn" class="btn-primary">Filter</button>
+          </div>
+        </div>
+        
+        <div class="report-stats">
+          <div class="report-card">
+            <div class="report-label">Total Transaksi</div>
+            <div class="report-value" id="reportTotalTrans">0</div>
+          </div>
+          <div class="report-card">
+            <div class="report-label">Total Penjualan</div>
+            <div class="report-value" id="reportTotalSales">Rp 0</div>
+          </div>
+          <div class="report-card">
+            <div class="report-label">Motor Terjual</div>
+            <div class="report-value" id="reportMotorsSold">0</div>
+          </div>
+          <div class="report-card">
+            <div class="report-label">Rata-rata/Transaksi</div>
+            <div class="report-value" id="reportAvgSale">Rp 0</div>
+          </div>
+        </div>
+        
+        <div style="margin-top:24px">
+          <h3>Riwayat Transaksi</h3>
+          <div class="table-responsive">
+            <table id="reportTable">
+              <thead>
+                <tr>
+                  <th>ID Transaksi</th>
+                  <th>Tanggal</th>
+                  <th>Motor</th>
+                  <th>Qty</th>
+                  <th>Total</th>
+                  <th>Metode</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="receipt-modal" role="dialog" aria-modal="true">
+      <div class="receipt-header">
+        <h3>🧾 Struk Pembayaran</h3>
+        <button class="close-btn" id="closeReceipt">✕</button>
+      </div>
+      <div id="receiptContent" class="receipt-body"></div>
+      <div class="receipt-footer">
+        <button id="printReceipt" class="btn-success">🖨️ Cetak Struk</button>
+        <button id="downloadReceipt" class="btn-secondary">💾 Download PDF</button>
+        <button id="emailReceipt" class="btn-secondary">✉️ Email</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- help modal -->
+  <div class="overlay" id="helpOverlay">
+    <div class="receipt-modal" role="dialog" aria-modal="true">
+      <div class="receipt-header">
+        <h3>❓ Panduan Penggunaan</h3>
+        <button class="close-btn" id="closeHelp">✕</button>
+      </div>
+      <div class="modal-body" style="line-height:1.7">
+        <h4>🎯 Cara Melakukan Transaksi:</h4>
+        <ol>
+          <li>Pilih motor dari daftar atau gunakan dropdown</li>
+          <li>Masukkan jumlah dan diskon (jika ada)</li>
+          <li>Klik "+ Keranjang" untuk menambahkan</li>
+          <li>Edit quantity di keranjang dengan tombol +/- atau hapus item</li>
+          <li>Pilih metode pembayaran</li>
+          <li>Masukkan nominal bayar (untuk tunai) atau nomor referensi</li>
+          <li>Klik "Proses Pembayaran" untuk menyelesaikan</li>
+          <li>Cetak atau download struk</li>
+        </ol>
+        
+        <h4>🔍 Fitur Pencarian & Filter:</h4>
+        <ul>
+          <li>Gunakan search box untuk mencari motor</li>
+          <li>Sort berdasarkan nama, harga, atau stok</li>
+          <li>Filter berdasarkan ketersediaan stok</li>
+        </ul>
+        
+        <h4>📈 Dashboard & Laporan:</h4>
+        <ul>
+          <li>Dashboard menampilkan statistik penjualan real-time</li>
+          <li>Laporan menyediakan riwayat transaksi lengkap</li>
+          <li>Filter laporan berdasarkan tanggal</li>
+        </ul>
+        
+        <div class="info-box" style="margin-top:16px">
+          <strong>💡 Tips:</strong> Data disimpan otomatis di browser. Gunakan fitur export untuk backup data penting.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- settings modal -->
+  <div class="overlay" id="settingsOverlay">
+    <div class="receipt-modal" role="dialog" aria-modal="true">
+      <div class="receipt-header">
+        <h3>⚙️ Pengaturan Sistem</h3>
+        <button class="close-btn" id="closeSettings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-group">
+          <label class="setting-label">
+            <input type="checkbox" id="autoPrintReceipt" />
+            <span>Cetak struk otomatis setelah pembayaran</span>
+          </label>
+        </div>
+        <div class="setting-group">
+          <label class="setting-label">
+            <input type="checkbox" id="persistToggle" checked />
+            <span>Simpan data secara otomatis</span>
+          </label>
+        </div>
+        <div class="setting-group">
+          <label class="setting-label">
+            <input type="checkbox" id="soundEnabled" checked />
+            <span>Aktifkan suara notifikasi</span>
+          </label>
+        </div>
+        
+        <hr style="margin:20px 0" />
+        
+        <h4>Informasi Toko</h4>
+        <div class="form-group">
+          <label for="storeName">Nama Toko</label>
+          <input type="text" id="storeName" value="Motor POS Pro" />
+        </div>
+        <div class="form-group">
+          <label for="storeAddress">Alamat</label>
+          <input type="text" id="storeAddress" placeholder="Alamat toko..." />
+        </div>
+        <div class="form-group">
+          <label for="storePhone">Telepon</label>
+          <input type="tel" id="storePhone" placeholder="08xx xxxx xxxx" />
+        </div>
+        
+        <hr style="margin:20px 0" />
+        
+        <div class="danger-zone">
+          <h4 style="color:var(--danger)">⚠️ Danger Zone</h4>
+          <button id="resetDataBtn" class="btn-danger">Reset Semua Data</button>
+          <button id="exportDataBtn" class="btn-secondary" style="margin-top:8px">💾 Export Data</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

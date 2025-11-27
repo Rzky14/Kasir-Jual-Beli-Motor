@@ -1,0 +1,311 @@
+// app.js - Kasir Jual Beli Motor (tanpa framework)
+
+// ---- Data (initial) ----
+const DEFAULT_MOTORS = [
+  { kode: 'M001', nama: 'Honda Beat 2023', harga: 17500000, stok: 5 },
+  { kode: 'M002', nama: 'Yamaha Nmax 2022', harga: 32000000, stok: 3 },
+  { kode: 'M003', nama: 'Suzuki Satria 150', harga: 28000000, stok: 2 },
+  { kode: 'M004', nama: 'Honda Vario 125', harga: 21000000, stok: 1 },
+  { kode: 'M005', nama: 'Ninja 250', harga: 65000000, stok: 0 }
+];
+
+// Persistence key (optional)
+const STORAGE_KEY = 'kasir_motors_v1';
+let motors = loadMotors();
+
+// store originalStock for per-transaction validation
+const originalStock = {};
+motors.forEach(m => originalStock[m.kode] = m.stok);
+
+const cart = [];
+
+// DOM
+const motorListEl = document.getElementById('motorList');
+const selectMotorEl = document.getElementById('selectMotor');
+const qtyInputEl = document.getElementById('qtyInput');
+const addBtn = document.getElementById('addBtn');
+const cartTableBody = document.querySelector('#cartTable tbody');
+const totalAmountEl = document.getElementById('totalAmount');
+const paidInputEl = document.getElementById('paidInput');
+const payBtn = document.getElementById('payBtn');
+const changeAmtEl = document.getElementById('changeAmt');
+const overlay = document.getElementById('overlay');
+const receiptContent = document.getElementById('receiptContent');
+const closeReceipt = document.getElementById('closeReceipt');
+const searchInput = document.getElementById('searchInput');
+const resetSearch = document.getElementById('resetSearch');
+const totalStokBadge = document.getElementById('total-stok');
+const clearBtn = document.getElementById('clearBtn');
+const toastWrap = createToastWrap();
+// UI extras
+const persistToggle = document.getElementById('persistToggle');
+const helpBtn = document.getElementById('helpBtn');
+const helpOverlay = document.getElementById('helpOverlay');
+const closeHelp = document.getElementById('closeHelp');
+const printReceiptBtn = document.getElementById('printReceipt');
+
+// set toggle based on presence of storage
+persistToggle.checked = !!localStorage.getItem(STORAGE_KEY);
+
+// ---- Helpers ----
+function loadMotors(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      return JSON.parse(raw);
+    }
+  }catch(e){ console.warn('Failed to load motors from storage', e); }
+  return JSON.parse(JSON.stringify(DEFAULT_MOTORS));
+}
+
+function saveMotors(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(motors)); }
+  catch(e){ console.warn('Failed to save motors', e); }
+}
+
+function formatRupiah(number){
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(number);
+}
+
+function calcTotal(){ return cart.reduce((s,it) => s + it.harga * it.qty, 0); }
+
+function findMotor(kode){ return motors.find(m => m.kode === kode); }
+
+// ---- Render ----
+function renderMotorList(filter=''){
+  motorListEl.innerHTML = '';
+  selectMotorEl.innerHTML = '<option value="">-- Pilih Motor --</option>';
+  let totalStok = 0;
+  const q = filter.trim().toLowerCase();
+  motors.forEach(m => {
+    if (q && !(m.kode.toLowerCase().includes(q) || m.nama.toLowerCase().includes(q))) return;
+    totalStok += m.stok;
+
+    const card = document.createElement('div');
+    card.className = 'motor-card';
+
+    const left = document.createElement('div');
+    left.style.flex = '1';
+    left.innerHTML = `<div style="font-weight:700">${m.nama} <span class='muted' style='font-weight:600;font-size:12px'>(${m.kode})</span></div>
+                      <div class='muted small'>${formatRupiah(m.harga)}</div>`;
+
+    const right = document.createElement('div');
+    right.style.textAlign = 'right';
+    const stokLabel = document.createElement('div');
+    stokLabel.style.fontSize = '13px';
+    if (m.stok <= 0) stokLabel.innerHTML = '<span class="danger">Stok Habis</span>';
+    else if (m.stok === 1) stokLabel.innerHTML = '<span class="danger">Stok 1</span>';
+    else stokLabel.innerHTML = `Stok: ${m.stok}`;
+
+    const addQuick = document.createElement('button');
+    addQuick.textContent = 'Pilih';
+    addQuick.style.marginTop = '6px';
+    addQuick.disabled = m.stok <= 0;
+    addQuick.onclick = () => { selectMotorEl.value = m.kode; qtyInputEl.value = 1; qtyInputEl.max = m.stok; };
+
+    right.appendChild(stokLabel);
+    right.appendChild(addQuick);
+
+    card.appendChild(left);
+    card.appendChild(right);
+    motorListEl.appendChild(card);
+
+    const opt = document.createElement('option'); opt.value = m.kode; opt.textContent = `${m.kode} — ${m.nama} (${formatRupiah(m.harga)})`; selectMotorEl.appendChild(opt);
+  });
+  totalStokBadge.textContent = 'Total Stok: ' + totalStok;
+}
+
+function renderCart(){
+  cartTableBody.innerHTML = '';
+  if(cart.length === 0){
+    cartTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:#6b7280">Keranjang kosong</td></tr>';
+  }
+  cart.forEach(item => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${item.kode}</td>
+      <td>${item.nama}</td>
+      <td>${formatRupiah(item.harga)}</td>
+      <td>
+        <div class="qty-editor">
+          <button data-op="dec" data-kode="${item.kode}">-</button>
+          <input data-kode="${item.kode}" type="number" min="1" value="${item.qty}" />
+          <button data-op="inc" data-kode="${item.kode}">+</button>
+        </div>
+      </td>
+      <td>${formatRupiah(item.harga * item.qty)}</td>
+      <td><button data-kode="${item.kode}" class="removeBtn">Hapus</button></td>
+    `;
+    cartTableBody.appendChild(tr);
+  });
+  document.querySelectorAll('.removeBtn').forEach(b => b.addEventListener('click', e => { const kode = e.target.dataset.kode; removeFromCart(kode); }));
+  // qty editor handlers
+  document.querySelectorAll('.qty-editor button').forEach(b => b.addEventListener('click', e => {
+    const kode = e.target.dataset.kode; const op = e.target.dataset.op; changeQty(kode, op === 'inc' ? 1 : -1);
+  }));
+  document.querySelectorAll('.qty-editor input').forEach(inp => inp.addEventListener('change', e => {
+    const kode = e.target.dataset.kode; const val = parseInt(e.target.value) || 1; setQty(kode, val);
+  }));
+
+  totalAmountEl.textContent = formatRupiah(calcTotal());
+  changeAmtEl.textContent = formatRupiah(0);
+}
+
+function setQty(kode, qty){
+  const it = cart.find(c => c.kode === kode); if(!it) return;
+  const motor = findMotor(kode); if(!motor) return;
+  // compute allowed relative to originalStock
+  const otherQty = cart.reduce((s,c) => c.kode === kode ? 0 : s + c.qty, 0);
+  const allowed = originalStock[kode] - otherQty;
+  if(qty < 1) qty = 1;
+  if(qty > allowed){ showToast('Jumlah melebihi stok tersedia.', 'error'); qty = allowed; }
+  // adjust displayed motor stok
+  const delta = qty - it.qty; it.qty = qty; motor.stok -= delta; renderMotorList(searchInput.value); renderCart();
+}
+
+function changeQty(kode, delta){
+  const it = cart.find(c => c.kode === kode); if(!it) return; setQty(kode, it.qty + delta);
+}
+
+// ---- Cart operations ----
+function addToCart(){
+  const kode = selectMotorEl.value;
+  const qty = parseInt(qtyInputEl.value) || 0;
+  if(!kode){ showToast('Pilih motor terlebih dahulu.', 'warn'); return; }
+  const motor = findMotor(kode);
+  if(!motor){ showToast('Motor tidak ditemukan.', 'error'); return; }
+  if(qty <= 0){ showToast('Jumlah beli harus minimal 1.', 'warn'); return; }
+
+  const inCart = cart.find(c => c.kode === kode);
+  const alreadyQty = inCart ? inCart.qty : 0;
+  const allowed = originalStock[kode] - alreadyQty;
+  if(qty > allowed){ showToast('Jumlah melebihi stok yang tersedia.', 'error'); return; }
+
+  if(inCart){ inCart.qty += qty; }
+  else { cart.push({ kode: motor.kode, nama: motor.nama, harga: motor.harga, qty }); }
+  motor.stok -= qty; // update displayed stock
+  renderMotorList(searchInput.value);
+  renderCart();
+  showToast('Berhasil ditambahkan ke keranjang.');
+  if(persistToggle.checked) saveMotors();
+}
+
+function removeFromCart(kode){
+  const idx = cart.findIndex(c => c.kode === kode);
+  if(idx === -1) return;
+  const item = cart[idx];
+  const motor = findMotor(kode);
+  if(motor) motor.stok += item.qty;
+  cart.splice(idx,1);
+  renderMotorList(searchInput.value);
+  renderCart();
+  showToast('Item dihapus dari keranjang.');
+}
+
+function clearCart(){
+  cart.forEach(it => { const m = findMotor(it.kode); if(m) m.stok += it.qty; });
+  cart.length = 0;
+  renderMotorList(searchInput.value);
+  renderCart();
+  showToast('Keranjang dikosongkan.');
+}
+
+// ---- Payment ----
+function processPayment(){
+  if(cart.length === 0){ showToast('Keranjang kosong. Tambahkan item terlebih dahulu.', 'warn'); return; }
+  const total = calcTotal();
+  const paid = parseInt(paidInputEl.value) || 0;
+  if(paid < total){ showToast('Uang pembayaran kurang.', 'error'); return; }
+
+  const change = paid - total;
+
+  // commit sale: reduce originalStock and persist motors
+  cart.forEach(it => { originalStock[it.kode] = (originalStock[it.kode] || 0) - it.qty; });
+  // update motors' stok to originalStock values
+  motors.forEach(m => { m.stok = originalStock[m.kode] ?? m.stok; });
+  saveMotors();
+
+  // Build receipt
+  const now = new Date();
+  let lines = [];
+  lines.push('Toko Motor Sederhana');
+  lines.push('Transaksi: ' + generateTxnId());
+  lines.push('Tanggal: ' + now.toLocaleString());
+  lines.push('------------------------------');
+  cart.forEach(it => lines.push(`${it.kode} ${it.nama} x${it.qty} @ ${formatRupiah(it.harga)} = ${formatRupiah(it.harga * it.qty)}`));
+  lines.push('------------------------------');
+  lines.push('TOTAL: ' + formatRupiah(total));
+  lines.push('DIBAYAR: ' + formatRupiah(paid));
+  lines.push('KEMBALIAN: ' + formatRupiah(change));
+
+  receiptContent.innerHTML = '<pre>' + lines.join('\n') + '</pre>';
+  overlay.classList.add('open');
+
+  // finalize: clear cart, reset inputs
+  cart.length = 0;
+  renderMotorList(searchInput.value);
+  renderCart();
+  paidInputEl.value = 0;
+  changeAmtEl.textContent = formatRupiah(change);
+  // suggestion: offer print
+  showToast('Pembayaran berhasil. Struk ditampilkan.', '');
+}
+
+// ---- Reset data ----
+function resetData(){
+  if(!confirm('Kembalikan data stok ke kondisi awal?')) return;
+  motors = JSON.parse(JSON.stringify(DEFAULT_MOTORS));
+  motors.forEach(m => originalStock[m.kode] = m.stok);
+  saveMotors();
+  cart.length = 0; renderMotorList(); renderCart(); showToast('Data dikembalikan ke kondisi awal.');
+}
+
+// ---- Help / Print handlers ----
+helpBtn.addEventListener('click', () => helpOverlay.classList.add('open'));
+closeHelp.addEventListener('click', () => helpOverlay.classList.remove('open'));
+printReceiptBtn.addEventListener('click', () => { window.print(); });
+
+function generateTxnId(){
+  // TXN + YYYYMMDD + random 4 digits
+  const d = new Date();
+  const ys = d.getFullYear().toString();
+  const ms = String(d.getMonth()+1).padStart(2,'0');
+  const ds = String(d.getDate()).padStart(2,'0');
+  const r = String(Math.floor(Math.random()*9000)+1000);
+  return `TXN${ys}${ms}${ds}${r}`;
+}
+
+// persistence toggle
+persistToggle.addEventListener('change', e => {
+  if(!e.target.checked) localStorage.removeItem(STORAGE_KEY);
+  else saveMotors();
+  showToast('Pengaturan simpan diperbarui.');
+});
+
+// reset button (add small footer control)
+const footer = document.querySelector('.container');
+const resetBtn = document.createElement('button'); resetBtn.textContent = 'Reset Data'; resetBtn.className = 'secondary';
+resetBtn.style.marginLeft = '12px'; resetBtn.addEventListener('click', resetData);
+document.querySelector('.app-header').appendChild(resetBtn);
+
+// ---- Toasts ----
+function createToastWrap(){
+  const w = document.createElement('div'); w.className = 'toast-wrap'; document.body.appendChild(w); return w;
+}
+
+function showToast(text, type=''){
+  const t = document.createElement('div'); t.className = 'toast ' + (type||''); t.textContent = text; toastWrap.appendChild(t);
+  setTimeout(() => { t.style.opacity = 0; setTimeout(()=> t.remove(), 300); }, 3000);
+}
+
+// ---- Small helpers/Events ----
+addBtn.addEventListener('click', addToCart);
+payBtn.addEventListener('click', processPayment);
+closeReceipt.addEventListener('click', () => overlay.classList.remove('open'));
+resetSearch.addEventListener('click', () => { searchInput.value = ''; renderMotorList(''); });
+clearBtn.addEventListener('click', () => { if(confirm('Kosongkan keranjang?')) clearCart(); });
+searchInput.addEventListener('input', e => renderMotorList(e.target.value));
+qtyInputEl.addEventListener('keydown', e => { if(e.key === 'Enter') addToCart(); });
+
+// Initial render
+renderMotorList(); renderCart();
